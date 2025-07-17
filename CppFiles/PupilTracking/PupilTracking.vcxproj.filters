@@ -27,6 +27,9 @@
     <ClCompile Include="npu_util.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="transform.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Xml Include="..\..\..\..\..\..\Desktop\Pupil\haarcascade_eye.xml">
@@ -67,6 +70,9 @@
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="npu_util.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="transform.h">
       <Filter>Source Files</Filter>
     </ClInclude>
   </ItemGroup>

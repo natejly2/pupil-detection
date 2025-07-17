@@ -140,6 +140,7 @@
     <ClCompile Include="main.cpp" />
     <ClCompile Include="npu_util.cpp" />
     <ClCompile Include="tracking_methods.cpp" />
+    <ClCompile Include="transform.cpp" />
   </ItemGroup>
   <ItemGroup>
     <Xml Include="..\..\..\..\..\..\Desktop\Pupil\haarcascade_eye.xml" />
@@ -160,6 +161,7 @@
   <ItemGroup>
     <ClInclude Include="npu_util.h" />
     <ClInclude Include="tracking_methods.h" />
+    <ClInclude Include="transform.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

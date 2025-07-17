@@ -23,7 +23,7 @@ bool has_prev_ellipse = false;
 vector<int> thresholds = { 0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48 };
 
 void initialize_eye_tracker() {
-    if (!eye_cascade.load("C:/Desktop/Pupil/haarcascade_eye.xml")) {
+    if (!eye_cascade.load("C:/Desktop/Pupil/PythonFiles/Media/haarcascade_eye.xml")) {
         cerr << "Error loading cascade\n";
     }
 }
@@ -32,7 +32,7 @@ vector<Rect> coarse_find(const Mat& frame, Size min_size = Size(200, 200)) {
     // this lambda is run once, the first time coarse_find is called
     static CascadeClassifier eye_cascade = []() {
         CascadeClassifier c;
-        c.load("C:/Desktop/Pupil/haarcascade_eye.xml");
+        c.load("C:/Desktop/Pupil/PythonFiles/Media/haarcascade_eye.xml");
         if (c.empty()) {
             throw std::runtime_error("Failed to load eye cascade");
         }

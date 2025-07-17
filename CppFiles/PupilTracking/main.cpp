@@ -8,6 +8,7 @@
 #include <onnxruntime_cxx_api.h>
 #include "tracking_methods.h"
 #include <filesystem>
+#include "transform.h"
 using namespace npu_util;
 using namespace cv;
 using namespace Ort;
@@ -17,6 +18,7 @@ struct EyeCropResult {
     cv::Mat gray;   
     int x, y, size;
 };
+
 int main(int argc, char** argv) {
     Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "eye-mask");
     Ort::SessionOptions opts;
@@ -57,13 +59,16 @@ int main(int argc, char** argv) {
     const char* inputName = inputNamePtr.get();
     const char* outputName = outputNamePtr.get();
 
-    cout << "ONNX model loaded." << endl;
+    std::cout << "ONNX model loaded." << endl;
 
-    cv::VideoCapture cap("C:/Desktop/Pupil/testvids/nate1.mp4");
+    cv::VideoCapture cap("C:/Desktop/Pupil/PythonFiles/Media/videos/2L.mp4");
     if (!cap.isOpened()) {
         cerr << "Cannot open video" << endl;
         return -1;
     }
+    Mat PXL(Size(1, 15), CV_64FC1);
+    Mat PYL(Size(1, 15), CV_64FC1);
+    read_camera_polynomials(PXL, PYL, 1);
 
     // smoothing parameters
     const float x_alpha = 0.85;
@@ -71,7 +76,7 @@ int main(int argc, char** argv) {
     const float width_alpha = 0.5;
     const float height_alpha = 0.5;
     const float rotation_alpha = 1.0;
-    bool top_half = false;
+    bool top_half = true;
 
     MemoryInfo memInfo = MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     cv::RotatedRect emaEllipse;
@@ -83,6 +88,7 @@ int main(int argc, char** argv) {
     cv::Mat resized_eye(128, 128, CV_8UC1);
     cv::Mat eye_float(128, 128, CV_32FC1);
     cv::Mat mask(128, 128, CV_8U);
+    cv::Mat transformed_frame;
 
     vector<vector<cv::Point>> contours;
     contours.reserve(10);  // Reserve space
@@ -97,13 +103,15 @@ int main(int argc, char** argv) {
             break;
 
 		frame = prepare_frame(frame, top_half);
+        image_remap(frame, transformed_frame, PXL, PYL, 255);
+        //frame = transformed_frame.clone();
 
         if (cv::mean(frame)[0] < 30.0f) {
-            cv::putText(frame, "NO PERSON", { 50,50 },
+            cv::putText(transformed_frame, "NO PERSON", { 50,50 },
             cv::FONT_HERSHEY_SIMPLEX, 1, { 0,0,255 }, 2);
             printf("NO PERSON\n");
 
-			cv::imshow("original", frame);
+			cv::imshow("original", transformed_frame);
             if (cv::waitKey(1) == 'q') break;
             frameIdx++;
 			continue;
@@ -121,11 +129,12 @@ int main(int argc, char** argv) {
         else {
             eyes = prevEyes;
         }
+ 
 
         if (eyes.empty()) {
-            cv::putText(frame, "No Eyes", { 50,50 },
+            cv::putText(transformed_frame, "No Eyes", { 50,50 },
                 cv::FONT_HERSHEY_SIMPLEX, 1, { 0,0,255 }, 2);
-            cv::imshow("original", frame);
+            cv::imshow("original", transformed_frame);
             printf("NO EYES\n");
 
             if (cv::waitKey(1) == 'q') break;
@@ -137,7 +146,7 @@ int main(int argc, char** argv) {
         cv::resize(eye, resized_eye, {128, 128}, 0, 0, cv::INTER_LINEAR);
         resized_eye.convertTo(eye_float, CV_32F, 1.0 / 255.0f);
 
-        // Prepare input tensor (NHWC)
+   //     // Prepare input tensor (NHWC)
 
         memcpy(inputValues.data(), eye_float.data,
             inputValues.size() * sizeof(float));
@@ -160,11 +169,11 @@ int main(int argc, char** argv) {
         cv::threshold(cv::Mat(128, 128, CV_32F, outData), mask, 0.5, 255, cv::THRESH_BINARY);
         mask.convertTo(mask, CV_8U);
 
-        // Contour & ellipse fitting
+   //     // Contour & ellipse fitting
         vector<vector<cv::Point>> contours;
         cv::findContours(mask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
 
-
+        vector<vector<cv::Point>> best_contour;
         if (!contours.empty()) {
             // pick largest
             size_t maxIdx = 0;
@@ -176,8 +185,9 @@ int main(int argc, char** argv) {
                     maxIdx = i;
                 }
             }
+			best_contour.push_back(contours[maxIdx]);
             if (contours[maxIdx].size() >= 5) {
-                cv::RotatedRect ellipse = fitEllipse(contours[maxIdx]);
+                cv::RotatedRect ellipse = fit_ellipse_custom(best_contour);
 
                 // Rescale back to original frame coords
                 float scale = float(sz) / 128.f;
@@ -185,25 +195,24 @@ int main(int argc, char** argv) {
                 ellipse.center.y = ellipse.center.y * scale + y;
                 ellipse.size.width *= scale;
                 ellipse.size.height *= scale;
-                 
-                 
+
+
                 RotatedRect smooth_ellipse = apply_smoothing(ellipse, static_cast<float>(x), static_cast<float>(y), prevEllipse, x_alpha, y_alpha, width_alpha, height_alpha, rotation_alpha);
                 prevEllipse = smooth_ellipse;
 
                 // Draw
-                cv::ellipse(frame, smooth_ellipse, {0, 255, 0}, 2);
-                cv::circle(frame,
-                    { int(smooth_ellipse.center.x), int(smooth_ellipse.center.y) },
-                    3, {0, 0, 255}, -1);
+                RotatedRect transformed_ellipse = recalculate_ellipse(smooth_ellipse, PXL, PYL);
+                cv::ellipse(transformed_frame, transformed_ellipse, {0, 255, 0}, 2);
+                cv::circle(transformed_frame, { int(transformed_ellipse.center.x), int(transformed_ellipse.center.y) }, 3, {0, 0, 255}, -1);
             }
         }
         else {
-            cv::putText(frame, "No Eyes", {100, 300},
+            cv::putText(transformed_frame, "No Eyes", {100, 300},
                 cv::FONT_HERSHEY_SIMPLEX, 1, {0, 0, 255}, 2);
                 printf("NO EYES\n");
         }
 
-        cv::imshow("original", frame);
+        cv::imshow("original", transformed_frame);
         if (cv::waitKey(1) == 'q') break;
         frameIdx++;
 
@@ -212,7 +221,7 @@ int main(int argc, char** argv) {
     auto end = chrono::high_resolution_clock::now();
     double secs = chrono::duration<double>(end - start).count();
 
-    cout << "Processed " << frameIdx
+    std::cout << "Processed " << frameIdx
         << " frames in " << secs << "s ("
         << (frameIdx / secs) << " FPS)\n";
     cap.release();
