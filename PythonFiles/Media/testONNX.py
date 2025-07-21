@@ -42,7 +42,7 @@ def segmentation_prob(rgb_images):
 # ——— Set up LIME explainer ———
 explainer = lime_image.LimeImageExplainer()
 
-cap = cv2.VideoCapture("PythonFiles/Media/TestVids/nate1.mp4")
+cap = cv2.VideoCapture("C:/Desktop/Pupil/PythonFiles/Media/videos/2L.mp4")
 if not cap.isOpened():
     raise IOError("Cannot open video")
 
@@ -79,7 +79,7 @@ while True:
         continue
 
     # Every 5th frame, detect eyes
-    if frame_idx % 5 == 0:
+    if frame_idx % 1 == 0:
         eyes = coarse_find(frame, min_size=(200,200))
         if len(eyes)>0:
             prev_eyes = eyes.copy()
