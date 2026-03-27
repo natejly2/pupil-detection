@@ -1,0 +1,20 @@
+# MLflow
+mlruns/
+mlartifacts/
+
+# Model files (large binaries)
+*.keras
+*.onnx
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.ipynb_checkpoints/
+
+# Data/media (add your own paths here)
+images/
+best_masks/
+videos/
+
+pupil_detection/
