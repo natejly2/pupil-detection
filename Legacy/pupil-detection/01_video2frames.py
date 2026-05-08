@@ -2,8 +2,8 @@ import os
 import glob
 import cv2
 
-VIDEO_FOLDER  = "videos"
-OUTPUT_FOLDER = "frames"
+VIDEO_FOLDER  = "Legacy/pupil-detection/videos"
+OUTPUT_FOLDER = "Legacy/pupil-detection/frames"
 
 os.makedirs(OUTPUT_FOLDER, exist_ok=True)
 
