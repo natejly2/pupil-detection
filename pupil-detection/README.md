@@ -2,7 +2,7 @@
 
 This directory contains the active pupil detection pipeline for generating labels, training a compact temporal segmentation model, and running video inference. The current model predicts a pupil mask from the current eye crop plus a temporal prior, then derives pupil geometry from the predicted mask.
 
-The main workflow lives in `landmark-detection/` and is notebook-driven:
+The main workflow lives in `pupil-detection/` and is notebook-driven:
 
 1. Split pupil videos into frames.
 2. Generate pupil crop labels from classical CV tracking or external segmentation datasets.
@@ -26,12 +26,12 @@ The main workflow lives in `landmark-detection/` and is notebook-driven:
 
 ## Data Layout
 
-The notebooks expect generated data under `landmark-detection/` and `landmark-detection/artifacts/`.
+The notebooks expect generated data under `pupil-detection/` and `pupil-detection/artifacts/`.
 
 Common local outputs:
 
 ```text
-landmark-detection/
+pupil-detection/
   videos/                         # input mp4 files for local pupil videos
   frames/                         # extracted frames from 01_split_pupil_videos.py
   images/                         # generated local pupil crops
@@ -51,8 +51,8 @@ landmark-detection/
 External datasets are expected under paths used in the generation notebooks, for example:
 
 ```text
-landmark-detection/dataset/dikablis/
-landmark-detection/dataset/OpenEDS/
+pupil-detection/dataset/dikablis/
+pupil-detection/dataset/OpenEDS/
 ```
 
 If your data is somewhere else, update the path constants in the relevant notebook before running it.
@@ -96,7 +96,7 @@ Run:
 python 01_split_pupil_videos.py
 ```
 
-The script reads `.mp4` files from `landmark-detection/videos/` and writes sampled PNG frames to `landmark-detection/frames/`. Each source video is split into top and bottom halves. A blank reset frame is inserted between unrelated halves so temporal smoothing does not link two different eyes.
+The script reads `.mp4` files from `pupil-detection/videos/` and writes sampled PNG frames to `pupil-detection/frames/`. Each source video is split into top and bottom halves. A blank reset frame is inserted between unrelated halves so temporal smoothing does not link two different eyes.
 
 Important settings live near the top of the script, including frame stride and duration limits.
 
