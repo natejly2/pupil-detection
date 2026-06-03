@@ -1,0 +1,10 @@
+ipykernel==7.2.0
+ipython==8.39.0
+jupyterlab==4.5.7
+matplotlib==3.10.9
+notebook==7.5.6
+numpy==1.26.4
+opencv-python==4.11.0.86
+pillow==12.2.0
+tensorflow==2.15.1
+tensorflow-metal==1.2.0

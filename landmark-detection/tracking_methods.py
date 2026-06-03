@@ -1,25 +1,157 @@
 import cv2
 import numpy as np
-import time
-import os
-import sys
-import math
-from math import pi
-mask = np.zeros((128, 128), dtype=np.uint8)
+from pathlib import Path
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+_IRIS_MODEL_PATH = _SCRIPT_DIR / "artifacts" / "iris_landmark.tflite"
+_IRIS_INTERPRETER = None
+_IRIS_INPUT_DETAILS = None
+_IRIS_OUTPUT_DETAILS = None
+
+_COARSE_FLIP_HORIZONTAL = True
+_COARSE_CONVERT_TO_MONO = True
+_COARSE_EXTRA_PAD_RATIO = 0.10
+_COARSE_BOX_PAD_FRAC = 0.12
+_COARSE_BOX_PERCENTILES = (15, 85)
+_COARSE_MIN_VALID_POINTS = 8
+
+
+def _load_iris_interpreter():
+    global _IRIS_INTERPRETER, _IRIS_INPUT_DETAILS, _IRIS_OUTPUT_DETAILS
+
+    if _IRIS_INTERPRETER is not None:
+        return _IRIS_INTERPRETER, _IRIS_INPUT_DETAILS, _IRIS_OUTPUT_DETAILS
+
+    if not _IRIS_MODEL_PATH.exists():
+        raise FileNotFoundError(f"Missing iris landmark model: {_IRIS_MODEL_PATH}")
+
+    try:
+        import tensorflow as tf
+        interpreter_cls = tf.lite.Interpreter
+    except ImportError:
+        try:
+            from tflite_runtime.interpreter import Interpreter as interpreter_cls
+        except ImportError as exc:
+            raise ImportError("Install tensorflow or tflite-runtime to run MediaPipe iris coarse locate") from exc
+
+    _IRIS_INTERPRETER = interpreter_cls(model_path=str(_IRIS_MODEL_PATH), num_threads=1)
+    _IRIS_INTERPRETER.allocate_tensors()
+    _IRIS_INPUT_DETAILS = _IRIS_INTERPRETER.get_input_details()
+    _IRIS_OUTPUT_DETAILS = _IRIS_INTERPRETER.get_output_details()
+    return _IRIS_INTERPRETER, _IRIS_INPUT_DETAILS, _IRIS_OUTPUT_DETAILS
+
+
+def _prepare_iris_input(frame_bgr):
+    if frame_bgr.ndim == 2:
+        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_GRAY2RGB)
+    else:
+        frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
+
+    if _COARSE_FLIP_HORIZONTAL:
+        frame_rgb = cv2.flip(frame_rgb, 1)
+
+    if _COARSE_CONVERT_TO_MONO:
+        frame_rgb = cv2.cvtColor(cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2GRAY), cv2.COLOR_GRAY2RGB)
+
+    h, w = frame_rgb.shape[:2]
+    pad_color = tuple(int(x) for x in np.mean(frame_rgb.reshape(-1, 3), axis=0))
+
+    if w > h:
+        pad_top = (w - h) // 2
+        pad_bottom = w - h - pad_top
+        pad_left = pad_right = 0
+    else:
+        pad_left = (h - w) // 2
+        pad_right = h - w - pad_left
+        pad_top = pad_bottom = 0
+
+    square = cv2.copyMakeBorder(
+        frame_rgb, pad_top, pad_bottom, pad_left, pad_right, cv2.BORDER_CONSTANT, value=pad_color
+    )
+    extra_pad = int(square.shape[1] * _COARSE_EXTRA_PAD_RATIO)
+    padded = cv2.copyMakeBorder(
+        square, extra_pad, extra_pad, extra_pad, extra_pad, cv2.BORDER_CONSTANT, value=pad_color
+    )
+
+    input_64 = cv2.resize(padded, (64, 64)).astype(np.float32) / 255.0
+    meta = {
+        "frame_shape": frame_rgb.shape[:2],
+        "pad_left": pad_left,
+        "pad_top": pad_top,
+        "extra_pad": extra_pad,
+        "padded_shape": padded.shape[:2],
+    }
+    return np.expand_dims(input_64, axis=0), meta
+
+
+def _eye_contour_box(eye_xy):
+    valid = eye_xy[np.isfinite(eye_xy).all(axis=1)]
+    if len(valid) < _COARSE_MIN_VALID_POINTS:
+        return None
+
+    x1, y1 = np.percentile(valid, _COARSE_BOX_PERCENTILES[0], axis=0)
+    x2, y2 = np.percentile(valid, _COARSE_BOX_PERCENTILES[1], axis=0)
+    width = x2 - x1
+    height = y2 - y1
+    pad = _COARSE_BOX_PAD_FRAC * max(width, height)
+    return float(x1 - pad), float(y1 - pad), float(x2 + pad), float(y2 + pad)
+
+
+def _padded_box_to_frame_box(box, meta):
+    x1, y1, x2, y2 = box
+    x1 = x1 - meta["extra_pad"] - meta["pad_left"]
+    x2 = x2 - meta["extra_pad"] - meta["pad_left"]
+    y1 = y1 - meta["extra_pad"] - meta["pad_top"]
+    y2 = y2 - meta["extra_pad"] - meta["pad_top"]
+
+    frame_h, frame_w = meta["frame_shape"]
+    if _COARSE_FLIP_HORIZONTAL:
+        x1, x2 = frame_w - x2, frame_w - x1
+
+    x1 = int(max(0, min(frame_w - 1, np.floor(x1))))
+    y1 = int(max(0, min(frame_h - 1, np.floor(y1))))
+    x2 = int(max(0, min(frame_w, np.ceil(x2))))
+    y2 = int(max(0, min(frame_h, np.ceil(y2))))
+
+    if x2 <= x1 or y2 <= y1:
+        return None
+
+    return x1, y1, x2 - x1, y2 - y1
+
+
 def coarse_find(frame, min_size=(150, 150)):
-    """Uses Haar filters to crop pic in to the eye"""
-    eye_cascade = cv2.CascadeClassifier(
-        cv2.data.haarcascades + 'haarcascade_eye.xml'
-    )
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    eyes = eye_cascade.detectMultiScale(
-        gray,
-        # these params seem to give a good tradeoff between speed and accuracy
-        scaleFactor=1.05,
-        minNeighbors=3,
-        minSize=min_size
-    )
-    return eyes
+    """Use MediaPipe iris landmarks to return an OpenCV-style eye crop box."""
+    interpreter, input_details, output_details = _load_iris_interpreter()
+    input_batch, meta = _prepare_iris_input(frame)
+
+    interpreter.set_tensor(input_details[0]["index"], input_batch)
+    interpreter.invoke()
+
+    eye_contours = interpreter.get_tensor(output_details[0]["index"])[0].reshape(-1, 3)
+    scale_x = meta["padded_shape"][1] / 64.0
+    scale_y = meta["padded_shape"][0] / 64.0
+    eye_xy = eye_contours[:, :2] * np.array([scale_x, scale_y], dtype=np.float32)
+
+    padded_box = _eye_contour_box(eye_xy)
+    if padded_box is None:
+        return np.empty((0, 4), dtype=np.int32)
+
+    frame_box = _padded_box_to_frame_box(padded_box, meta)
+    if frame_box is None:
+        return np.empty((0, 4), dtype=np.int32)
+
+    x, y, w, h = frame_box
+    if w < min_size[0] or h < min_size[1]:
+        size = max(w, h, min_size[0], min_size[1])
+        cx = x + w // 2
+        cy = y + h // 2
+        frame_h, frame_w = frame.shape[:2]
+        x = max(0, min(frame_w - size, cx - size // 2))
+        y = max(0, min(frame_h - size, cy - size // 2))
+        w = min(size, frame_w - x)
+        h = min(size, frame_h - y)
+
+    return np.array([[x, y, w, h]], dtype=np.int32)
 
 def remove_bright_spots(image, threshold=200, replace=0):
     """replaces any pixels above threshold val """
@@ -27,9 +159,7 @@ def remove_bright_spots(image, threshold=200, replace=0):
     image[~mask] = replace
     return image, mask
 
-# TODO: implement this function
-def remove_thresholded_shadows():
-    pass
+
 def find_dark_area(image):
     """grid search darkest area of pixels to find threshold val"""
     num_grids = 9
@@ -89,7 +219,6 @@ def get_contours(images, min_area=1500, margin=3):
 
         kept = []
         for cnt in cnts:
-            all_pts = cnt.reshape(-1, 2)
             if cv2.contourArea(cnt) < min_area:
                 continue
             pts = cnt.reshape(-1, 2)
@@ -159,12 +288,6 @@ def check_flip(ellipse):
         w, h = h, w
     return (cx, cy), (w, h), ang
 
-def prepare_frame(frame, top_half=False):
-    "Splits frame in half"
-    if top_half:
-        return frame[:frame.shape[0] // 2, :]
-    else:
-        return frame[frame.shape[0] // 2:, :]
 
 def process_eye_crop(frame, eyes, draw_mask=False):
     "Function that crops the eye region"
@@ -195,6 +318,10 @@ def generate_ellipse_candidates(eye_gray, dark_val, thresholds):
             continue
         
         box = fit_ellipse(cnt_list)
+        if box is None:
+            ellipses.append(None)
+            ellipse_images.append(temp_img)
+            continue
         cv2.ellipse(temp_img, box, 255, 2)
         ellipses.append(box)
         ellipse_images.append(temp_img)
@@ -288,7 +415,12 @@ def apply_smoothing(best_ellipse, x, y, ema,
 
     current = np.array([cx + x, cy + y, w, h, ang], dtype=np.float32)
     if ema is None:
-        return best_ellipse, current.copy()
+        full_ellipse = (
+            (float(current[0]), float(current[1])),
+            (float(current[2]), float(current[3])),
+            float(current[4])
+        )
+        return full_ellipse, current.copy()
     alphas = np.array([x_alpha, y_alpha, width_alpha, height_alpha, rotation_alpha], dtype=np.float32)
 
     ema = alphas * current + (1.0 - alphas) * ema
@@ -321,104 +453,3 @@ def check_blink(frame,
 
     # 5) Blink = region too bright
     return mean_intensity > brightness_thresh
-
-def display_results(frame, thresholded_images, contour_images, ellipse_images, 
-                    full_ellipse,cx, cy, x, y, frame_idx):
-    "Shows frames"
-    N = len(thresholded_images)
-    H, W = thresholded_images[0].shape
-    grid = np.zeros((3 * H, N * W), dtype=np.uint8)
-    
-    for i in range(N):
-        grid[0   :  H, i*W:(i+1)*W] = thresholded_images[i]
-        grid[H   :2*H, i*W:(i+1)*W] = contour_images[i]
-        grid[2*H :3*H, i*W:(i+1)*W] = ellipse_images[i]
-    
-    grid_disp = cv2.resize(grid, (1024, 512))
-    cv2.imshow("Threshold | Contour | Ellipse", grid_disp)
-    cv2.ellipse(frame, full_ellipse, (0, 255, 0), 2)
-    cv2.circle(frame, (int(cx), int(cy)), 3, (0, 0, 255), -1)
-    cv2.putText(frame, f"Frame: {frame_idx}", (10, 30), 
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, 
-                (255, 255, 255), 2)
-    cv2.imshow("Eye Tracking", frame)
-
-def main():
-
-    video_path = "videos/2L.mp4"
-    TOP = True
-    debug = True
-    x_alpha = .75
-    y_alpha = .75
-
-    rotation_alpha = 1
-    width_alpha = .5
-    height_alpha = .1
-    prev_array = []
-    prev_ellipse = None
-    ema = None
-    # is this too many? Runs 30+ fps no problem
-    thresholds = [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39, 42, 45, 48]
-    
-    cap = cv2.VideoCapture(video_path)
-    frame_idx = 0
-    prev_eyes = None
-    start_time = time.time()
-    
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-        
-        frame = prepare_frame(frame, TOP)
-        if frame_idx % 5 == 0:
-            eyes = coarse_find(frame)
-
-            if len(eyes) > 0:
-                prev_eyes = eyes.copy()
-            elif prev_eyes is not None:
-                eyes = prev_eyes
-            else:
-                continue
-
-        eye_gray, x, y, size = process_eye_crop(frame, eyes)
-        dark_square, dark_val = find_dark_area(eye_gray)
-        
-        thresholded_images, contour_images, ellipse_images, ellipses = generate_ellipse_candidates(
-            eye_gray, dark_val, thresholds)
-        
-        percents = calculate_ellipse_scores(thresholded_images, ellipses)
-        
-        best_ellipse, x, y, _ = select_best_ellipse(ellipses, percents, prev_ellipse, x, y, frame_idx, debug=debug)
-        
-        if best_ellipse is None:
-            continue
-            
-        prev_ellipse = (best_ellipse, x, y)
-
-        full_ellipse, ema = apply_smoothing(best_ellipse, x, y, ema,x_alpha=x_alpha,
-                                            y_alpha=y_alpha,
-                                            width_alpha=width_alpha,
-                                            height_alpha=height_alpha,  
-                                            rotation_alpha=rotation_alpha) 
-        
-        (cx, cy), (w, h), ang = full_ellipse
-        if check_blink(frame, full_ellipse):
-                print(f"Blink detected at frame {frame_idx}")
-                cv2.putText(frame, "Blink Detected", (10, 50), 
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-        display_results(frame, thresholded_images, contour_images, ellipse_images, full_ellipse,
-                       cx, cy, x, y, frame_idx)
-        frame_idx += 1
-        prev_array.append(full_ellipse)
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-    
-    end_time = time.time()
-    print(f"Processed {frame_idx} frames in {end_time - start_time:.2f} seconds.")
-    print(f"Average FPS: {frame_idx / (end_time - start_time):.2f}")
-    cap.release()
-    cv2.destroyAllWindows()
-
-if __name__ == "__main__":
-    main()
