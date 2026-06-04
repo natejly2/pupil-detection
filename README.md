@@ -87,7 +87,7 @@ pupil_detection/
   test_vids/                      # example/input videos for inference
   pupil-detection/
     dataset/
-      pupils/                     # raw local pupil videos for 01_split_pupil_videos.py
+      pupils/                     # raw local pupil .mp4 videos for 01_split_pupil_videos.py
       dikablis/                   # external Dikablis dataset
       OpenEDS/                    # external OpenEDS dataset
     artifacts/
@@ -124,6 +124,8 @@ pupil-detection/openeds_landmarks.json
 ```
 
 If raw datasets or generated artifacts are stored elsewhere, update the path constants in the relevant notebook before running generation or training.
+
+The local pupil dataset currently consists of `.mp4` recordings in `pupil-detection/dataset/pupils/`, including short subject/session files such as `ag2.mp4`, `ag3.mp4`, `ap1.mp4`, `at2.mp4`, `jg1.mp4`, `tc_l.mp4`, `zohreh.mp4`, and several `pupilometry_*_unprocessed.mp4` captures.
 
 ## Data and Labels
 
@@ -185,7 +187,9 @@ The script reads `.mp4` files from:
 pupil-detection/dataset/pupils/
 ```
 
-and writes sampled PNG frames to:
+These are local pupilometry recordings. The splitter processes every `.mp4` in that folder, so keep unrelated videos elsewhere or move them out before splitting.
+
+It writes sampled PNG frames to:
 
 ```text
 pupil-detection/artifacts/pupil_frames/
@@ -717,7 +721,7 @@ Use this depending on how a video stores the eye view:
 pupil-detection/artifacts/iris_landmark.tflite
 ```
 
-Inference uses it for coarse eye localization before the neural pupil segmentation crop is created.
+Inference uses Google's MediaPipe iris landmark model, stored as this local TFLite artifact, for coarse eye localization before the neural pupil segmentation crop is created. The coarse locator finds a rough eye/iris region; the temporal U-Net then performs pupil segmentation inside the resulting crop.
 
 Relevant inference knobs:
 
