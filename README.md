@@ -1092,44 +1092,6 @@ The best-scoring ellipse is selected as the label for that crop, subject to addi
 
 ![Ellipse selection](pupil-detection/doc_imgs/output3.png)
 
-#### 8. Temporal Smoothing
-
-Raw frame-by-frame CV detections can jitter. The labeling pipeline applies temporal smoothing so labels are more consistent across adjacent frames.
-
-Two mechanisms are used.
-
-First, change rejection discards detections that differ too much from the previous accepted ellipse. A candidate may be rejected if it has an implausible jump in:
-
-- center position,
-- axis length,
-- aspect ratio,
-- rotation,
-- contour support,
-- score.
-
-When a candidate is rejected, the previous accepted ellipse can be reused.
-
-Second, an exponential moving average smooths accepted ellipse parameters over time.
-
-Let $E_t$ be the raw ellipse parameters at frame $t$, $\operatorname{EMA}_t$ be the smoothed parameters, and $\alpha \in [0,1]$ be the smoothing factor.
-
-The update rule is:
-
-$$
-\operatorname{EMA}_t = \alpha E_t + (1-\alpha)\operatorname{EMA}_{t-1}
-$$
-
-Expanded over time:
-
-$$
-\operatorname{EMA}_t =
-\alpha E_t
-+ \alpha(1-\alpha)E_{t-1}
-+ \alpha(1-\alpha)^2E_{t-2}
-+ \cdots
-$$
-
-This reduces frame-to-frame jitter while preserving gradual pupil motion.
 
 ### Mask Moment Ellipse Calculation
 
