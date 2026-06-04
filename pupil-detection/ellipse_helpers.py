@@ -252,6 +252,7 @@ class CosineAnnealingCallback(tf.keras.callbacks.Callback):
         self.decay_start_epoch = (
             self.warmup_epochs if decay_start_epoch is None else max(0, int(decay_start_epoch) - 1)
         )
+        self.decay_on_start = decay_start_epoch is not None
         self.min_lr = float(min_lr)
 
     def on_epoch_begin(self, epoch, logs=None):
@@ -260,8 +261,8 @@ class CosineAnnealingCallback(tf.keras.callbacks.Callback):
         elif epoch < self.decay_start_epoch:
             lr = self.max_lr
         else:
-            progress = (epoch - self.decay_start_epoch) / max(
-                self.total_epochs - self.decay_start_epoch - 1,
+            progress = (epoch - self.decay_start_epoch + int(self.decay_on_start)) / max(
+                self.total_epochs - self.decay_start_epoch,
                 1,
             )
             lr = self.min_lr + 0.5 * (self.max_lr - self.min_lr) * (

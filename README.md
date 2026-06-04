@@ -9,40 +9,6 @@ The main implementation lives in [`pupil-detection/`](pupil-detection/). The top
 3. Train a temporal TensorFlow/Keras segmentation model.
 4. Run inference on videos with autoregressive mask feedback and optional smoothing.
 
-## Repository Layout
-
-```text
-pupil_detection/
-  README.md
-  requirements.txt
-  test_vids/
-  pupil-detection/
-    01_split_pupil_videos.py
-    02_generate_pupil_landmarks.ipynb
-    02_generate_dikablis_landmarks.ipynb
-    02_generate_OEDS_landmarks.ipynb
-    03_train.ipynb
-    test_inference.ipynb
-    test_cv_inference.ipynb
-    ellipse_helpers.py
-    tracking_methods.py
-    artifacts/
-```
-
-Important files:
-
-| Path | Purpose |
-| --- | --- |
-| `pupil-detection/01_split_pupil_videos.py` | Splits raw `.mp4` videos into sampled top/bottom eye frames. |
-| `pupil-detection/02_generate_pupil_landmarks.ipynb` | Generates local pupil crops and ellipse labels from split video frames. |
-| `pupil-detection/02_generate_dikablis_landmarks.ipynb` | Converts Dikablis NPZ recordings into crops, ellipses, and cardinal point labels. |
-| `pupil-detection/02_generate_OEDS_landmarks.ipynb` | Converts OpenEDS images and segmentation masks into crops and pupil ellipse labels. |
-| `pupil-detection/03_train.ipynb` | Active training notebook for the temporal pupil segmentation model. |
-| `pupil-detection/test_inference.ipynb` | Active neural inference notebook for videos. |
-| `pupil-detection/test_cv_inference.ipynb` | Classical OpenCV baseline inference notebook. |
-| `pupil-detection/ellipse_helpers.py` | Ellipse geometry/drawing helpers, model architecture, losses, callbacks, temporal training wrapper, and custom Keras objects. |
-| `pupil-detection/tracking_methods.py` | Classical pupil tracking utilities and TFLite iris coarse locator. |
-
 ## Environment
 
 The project is Python/TensorFlow based. The pinned dependencies are in `requirements.txt`.
@@ -60,45 +26,108 @@ jupyter
 
 The notebooks assume they are run from either the repository root or the `pupil-detection/` directory. Several notebooks include path-resolution helpers, but launching from the repo root is the least surprising setup.
 
-## Data Layout
+## Quick Start
 
-Generated data is expected under `pupil-detection/` and `pupil-detection/artifacts/`.
+From a fresh clone:
 
-Common local layout:
-
-```text
-pupil-detection/
-  videos/                         # raw local pupil videos
-  frames/                         # extracted frames from 01_split_pupil_videos.py
-  images/                         # generated local pupil crop images
-  landmarks.json                  # generated local pupil ellipse labels
-  artifacts/
-    iris_landmark.tflite          # TFLite iris landmark model used for coarse location
-    pupil_landmarks.json
-    dikablis_images/
-    dikablis_landmarks.json
-    dikablis_pupil_landmarks.json
-    openeds_images/
-    openeds_landmarks.json
-    openeds_pupil_landmarks.json
-    segmentation_ellipse/
-      best_segmentation_model.keras
-      test_inference_video.mp4
-      test_inference_h264.mp4
-      checkpoints/
-        best_full_model.keras
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
-External datasets are expected at paths configured in the generation notebooks, commonly:
+Then run the workflow below. Most work happens in notebooks, so start Jupyter from the repo root or from `pupil-detection/`.
+
+## Practical Workflow
+
+Typical end-to-end workflow:
+
+1. Place raw local videos in `pupil-detection/dataset/pupils/`.
+2. Run `01_split_pupil_videos.py`.
+3. Run `02_generate_pupil_landmarks.ipynb`.
+4. Optionally run Dikablis/OpenEDS generation notebooks.
+5. Run `03_train.ipynb`.
+6. Confirm `best_segmentation_model.keras` is written.
+7. Run `test_inference.ipynb`.
+8. Tune inference knobs:
+   - `EYE_REGION`
+   - `COARSE_CROP_SCALE`
+   - `MASK_THRESHOLD`
+   - `ELLIPSE_AXIS_SCALE`
+   - `USE_KALMAN_FILTER`
+   - `KALMAN_PROCESS_NOISE`
+   - `KALMAN_MEASUREMENT_NOISE`
+
+## Repository Structure
+
+### Important Files
+
+| Path | Purpose |
+| --- | --- |
+| `requirements.txt` | Python dependencies for scripts and notebooks. |
+| `test_vids/` | Example/input videos used by `test_inference.ipynb`. |
+| `pupil-detection/01_split_pupil_videos.py` | Splits raw `.mp4` videos into sampled top/bottom eye frames. |
+| `pupil-detection/02_generate_pupil_landmarks.ipynb` | Generates local pupil crops and ellipse labels from split video frames. |
+| `pupil-detection/02_generate_dikablis_landmarks.ipynb` | Converts Dikablis NPZ recordings into crops, ellipses, and cardinal point labels. |
+| `pupil-detection/02_generate_OEDS_landmarks.ipynb` | Converts OpenEDS images and segmentation masks into crops and pupil ellipse labels. |
+| `pupil-detection/03_train.ipynb` | Active training notebook for the temporal pupil segmentation model. |
+| `pupil-detection/test_inference.ipynb` | Active neural inference notebook for videos. |
+| `pupil-detection/ellipse_helpers.py` | Ellipse geometry/drawing helpers, model architecture, losses, callbacks, temporal training wrapper, and custom Keras objects. |
+| `pupil-detection/tracking_methods.py` | Classical pupil tracking utilities and TFLite iris coarse locator. |
+| `pupil-detection/doc_imgs/` | Images used by the CV labeling appendix. |
+
+### Data Layout
+
+Raw datasets live under `pupil-detection/dataset/`. Generated frames, crops, labels, trained models, videos, and debug outputs live under `pupil-detection/artifacts/`.
+
+Active layout:
 
 ```text
-pupil-detection/dataset/dikablis/
-pupil-detection/dataset/OpenEDS/
+pupil_detection/
+  test_vids/                      # example/input videos for inference
+  pupil-detection/
+    dataset/
+      pupils/                     # raw local pupil videos for 01_split_pupil_videos.py
+      dikablis/                   # external Dikablis dataset
+      OpenEDS/                    # external OpenEDS dataset
+    artifacts/
+      iris_landmark.tflite        # TFLite iris landmark model used for coarse location
+      pupil_frames/               # extracted frames from local pupil videos
+      pupil_images/               # generated local pupil crop images
+      pupil_landmarks.json        # generated local pupil ellipse labels
+      cv_pipeline_Debug/          # optional CV labeling debug videos
+      dikablis_images/            # generated Dikablis crop images
+      dikablis_landmarks.json
+      dikablis_pupil_landmarks.json       # optional explicit point labels
+      openeds_images/             # generated OpenEDS crop images
+      openeds_landmarks.json
+      openeds_pupil_landmarks.json        # optional explicit point labels
+      openeds_explore/            # optional fallback OpenEDS manifest location
+      segmentation_ellipse/
+        best_segmentation_model.keras     # inference backbone
+        train_log.csv
+        test_inference_video.mp4
+        test_inference_h264.mp4
+        checkpoints/
+          best_full_model.keras           # full training model checkpoint
 ```
 
-If data is stored elsewhere, update the path constants in the relevant notebook before running generation or training.
+The active notebooks prefer artifact paths first and only fall back to older root-level generated paths when present:
 
-## Label Format
+```text
+pupil-detection/images/
+pupil-detection/landmarks.json
+pupil-detection/dikablis_images/
+pupil-detection/dikablis_landmarks.json
+pupil-detection/openeds_images/
+pupil-detection/openeds_landmarks.json
+```
+
+If raw datasets or generated artifacts are stored elsewhere, update the path constants in the relevant notebook before running generation or training.
+
+## Data and Labels
+
+### Label Format
 
 The active training path uses ellipse labels stored in JSON. A typical entry looks like:
 
@@ -140,7 +169,7 @@ pupil_right
 
 The active training code can derive these points analytically from ellipse labels, so explicit point labels are mainly useful for inspection, validation, and auxiliary experiments.
 
-## Data Generation
+## Pipeline
 
 ### 1. Split Local Videos
 
@@ -153,13 +182,13 @@ python 01_split_pupil_videos.py
 The script reads `.mp4` files from:
 
 ```text
-pupil-detection/videos/
+pupil-detection/dataset/pupils/
 ```
 
 and writes sampled PNG frames to:
 
 ```text
-pupil-detection/frames/
+pupil-detection/artifacts/pupil_frames/
 ```
 
 The splitter is designed for videos that contain two eye streams stacked vertically. It splits each source frame into top and bottom halves. It also inserts blank reset frames between unrelated halves so temporal tracking and later temporal modeling do not accidentally connect two different eyes or recordings.
@@ -184,6 +213,14 @@ This notebook bootstraps labels from local videos using a classical computer-vis
 6. Rejects blinks, edge hits, and poor fits.
 7. Saves crop images.
 8. Writes ellipse label JSON.
+
+It writes local training artifacts to:
+
+```text
+pupil-detection/artifacts/pupil_images/{n}.png
+pupil-detection/artifacts/pupil_landmarks.json
+pupil-detection/artifacts/cv_pipeline_Debug/generate_pupil_masks_cv_debug.mp4
+```
 
 The generated local pupil dataset is augmented. Each valid source frame emits `JSON_STRIDE = 26` samples. Those augmentation slots are preserved across adjacent source frames so temporal windows can use matching augmentation slots.
 
@@ -237,9 +274,30 @@ pupil-detection/artifacts/openeds_pupil_landmarks.json
 
 The notebook fits ellipse geometry from segmentation masks and stores the resulting labels in the shared schema.
 
-If generated OpenEDS JSON files are missing, `03_train.ipynb` can use fallback manifest rows produced by the OpenEDS exploration notebook if available.
+If generated OpenEDS JSON files are missing, `03_train.ipynb` can use fallback manifest rows when available at:
 
-## Model Overview
+```text
+pupil-detection/artifacts/openeds_explore/openeds_pupil_manifest.csv
+```
+
+## Model Theory
+
+The active system treats pupil tracking as segmentation first and geometry second. The model predicts a soft pupil mask, then deterministic post-processing derives ellipse geometry from that mask.
+
+Key design choices:
+
+| Design choice | Rationale |
+| --- | --- |
+| Predict a mask instead of direct ellipse parameters | A probability mask preserves spatial uncertainty from occlusion, glints, blur, and weak boundaries. The ellipse is a compact summary derived after segmentation. |
+| Use a prior mask as an input channel | The prior acts as short-term visual memory, helping the model maintain continuity when the current frame is noisy or ambiguous. |
+| Use cardinal point targets | Center/top/bottom/left/right landmarks apply direct geometric pressure without forcing the network to output ellipse parameters. |
+| Use padded-square coordinates | Padding avoids aspect-ratio distortion before resizing crops to `96 x 96`, keeping axes and cardinal points geometrically consistent. |
+| Use temporal acceleration losses | Acceleration and reversal terms target visible frame-to-frame jitter more directly than position error alone. |
+| Use moment and Kalman post-processing | Image moments summarize the whole predicted probability field; the Kalman filter adds a lightweight smooth-motion prior after the model has interpreted the image. |
+
+These assumptions only hold for coherent video sequences. The temporal prior should reset at source boundaries, between unrelated eye halves, and across augmentations that do not preserve temporal consistency.
+
+## Model Architecture
 
 The active model is a compact temporal U-Net built by:
 
@@ -313,7 +371,9 @@ The saved inference backbone currently has about 70k parameters. The exact count
 Loaded backbone model: best_segmentation_model.keras  (69,913 params)
 ```
 
-## Temporal Training
+## Training
+
+### Temporal Windows
 
 Training uses three-frame windows:
 
@@ -347,7 +407,7 @@ Temporal windows are source-specific:
 | Dikablis | Adjacent `source_frame` rows within the same `source`. |
 | OpenEDS | Adjacent `source_frame` rows within the same `source`, when sequence metadata exists. |
 
-## Mask Targets and Cardinal Points
+### Mask Targets and Cardinal Points
 
 The model is supervised with both mask overlap losses and geometry losses.
 
@@ -367,7 +427,7 @@ right
 
 The cardinal points make the mask geometry trainable in a way that is directly related to the final displayed pupil ellipse.
 
-### Differentiable Mask-To-Cardinals Layer
+#### Differentiable Mask-To-Cardinals Layer
 
 `MaskToCardinals` converts the predicted soft mask into five points without breaking backpropagation.
 
@@ -383,17 +443,17 @@ Conceptually, it computes weighted point locations. For each boundary direction:
 
 The layer gives high weight to pixels that are both likely foreground and extreme in the requested direction, then computes:
 
-```text
-predicted_point = weighted_average(pixel_coordinates, direction_weights)
-```
+$$
+\widehat{p} = \operatorname{weighted\_average}(\text{pixel coordinates}, \text{direction weights})
+$$
 
 This lets the segmentation network learn from point geometry while still outputting a mask.
 
-## Losses
+### Losses
 
 The active model uses per-frame losses and temporal losses.
 
-### Per-Frame Losses
+#### Per-Frame Losses
 
 | Loss | Purpose |
 | --- | --- |
@@ -403,21 +463,17 @@ The active model uses per-frame losses and temporal losses.
 
 In simplified notation:
 
-```text
-dice_loss =
-  1 - dice(predicted_mask, target_mask)
-
-iou_loss =
-  1 - soft_iou(predicted_mask, target_mask)
-
-coordinate_loss =
-  mean_huber(target_cardinals - predicted_cardinals)
-
-frame_loss =
-  mask_dice_weight * dice_loss
-  + mask_iou_loss_weight * iou_loss
-  + coordinate_loss_weight * coordinate_loss
-```
+$$
+\begin{aligned}
+L_\text{dice} &= 1 - \operatorname{dice}(\widehat{M}, M) \\
+L_\text{iou} &= 1 - \operatorname{softIoU}(\widehat{M}, M) \\
+L_\text{coord} &= \operatorname{Huber}(C - \widehat{C}) \\
+L_\text{frame} &=
+  w_\text{dice} L_\text{dice}
+  + w_\text{iou} L_\text{iou}
+  + w_\text{coord} L_\text{coord}
+\end{aligned}
+$$
 
 Current default weights in `SegmentationEllipseModel`:
 
@@ -428,7 +484,7 @@ Current default weights in `SegmentationEllipseModel`:
 | `coordinate_loss_weight` | `0.25` |
 | `coordinate_huber_delta` | `0.02` |
 
-### Temporal Losses
+#### Temporal Losses
 
 Temporal losses operate over three-frame windows.
 
@@ -440,40 +496,39 @@ Temporal losses operate over three-frame windows.
 
 Acceleration is measured as:
 
-```text
-acceleration_t =
-  value_t - 2 * value_(t-1) + value_(t-2)
-```
+$$
+a_t = v_t - 2v_{t-1} + v_{t-2}
+$$
 
 Simplified temporal objective:
 
-```text
-temporal_loss =
-  acceleration_loss_weight * cardinal_acceleration_loss
-  + mask_acceleration_loss_weight * mask_acceleration_loss
-  + reversal_loss_weight * false_reversal_loss
-```
+$$
+L_\text{temporal} =
+  w_\text{accel} L_\text{cardinal-accel}
+  + w_\text{mask-accel} L_\text{mask-accel}
+  + w_\text{reversal} L_\text{false-reversal}
+$$
 
 Current temporal weights:
 
 | Weight | Value |
 | --- | --- |
-| `acceleration_loss_weight` | `0.10` |
-| `mask_acceleration_loss_weight` | `0.25` |
-| `reversal_loss_weight` | `0.02` |
+| `acceleration_loss_weight` | `0.25` |
+| `mask_acceleration_loss_weight` | `0.50` |
+| `reversal_loss_weight` | `0.05` |
 | `temporal_huber_delta` | `0.02` |
 
 The total loss is:
 
-```text
-total_loss =
-  average_frame_loss
-  + temporal_loss_ramp * temporal_valid * temporal_loss
-```
+$$
+L_\text{total}
+= \overline{L_\text{frame}}
+  + r_\text{temporal} \cdot \mathbb{1}_\text{temporal-valid} \cdot L_\text{temporal}
+$$
 
 The temporal ramp starts low so the model first learns good masks, then increasingly learns smooth motion.
 
-## Curriculum
+### Curriculum
 
 Training uses a temporal curriculum implemented by `SegmentationTemporalCurriculumCallback`.
 
@@ -491,7 +546,7 @@ The feedback curriculum controls how often training feeds the model its previous
 
 The temporal-loss curriculum controls when acceleration and reversal losses become important.
 
-## Training
+### Running Training
 
 Open:
 
@@ -560,7 +615,7 @@ val_mask_iou
 
 If logs mention `val_ellipse_iou`, the notebook kernel is stale. Restart the kernel and rerun from the top.
 
-## Checkpoints
+### Checkpoints
 
 Training writes two useful model files:
 
@@ -569,7 +624,7 @@ pupil-detection/artifacts/segmentation_ellipse/best_segmentation_model.keras
 pupil-detection/artifacts/segmentation_ellipse/checkpoints/best_full_model.keras
 ```
 
-### Backbone Checkpoint
+#### Backbone Checkpoint
 
 ```text
 best_segmentation_model.keras
@@ -583,7 +638,7 @@ current grayscale crop + prior mask -> predicted pupil mask
 
 It is saved by `KeypointCheckpointCallback` whenever `val_mask_iou` improves.
 
-### Full Model Checkpoint
+#### Full Model Checkpoint
 
 ```text
 checkpoints/best_full_model.keras
@@ -600,7 +655,7 @@ Backbone model = inference network
 Full model     = training wrapper + backbone + custom training logic
 ```
 
-## Neural Inference
+## Inference
 
 Open:
 
@@ -686,78 +741,9 @@ COARSE_CROP_SCALE = 0.70  # much tighter
 
 ### Mask-To-Ellipse Inference
 
-The network predicts a mask, not an ellipse. `test_inference.ipynb` derives the displayed ellipse from image moments.
+The network predicts a mask, not an ellipse. `test_inference.ipynb` derives the displayed ellipse from image moments, then optionally smooths it with a Kalman filter. The full moment and Kalman details are in [Ellipse Moment and Kalman Math](#ellipse-moment-and-kalman-math).
 
-First, it thresholds the predicted mask:
-
-```text
-foreground_pixels = predicted_mask >= MASK_THRESHOLD
-```
-
-If no pixels pass the threshold, it falls back to soft mask probabilities.
-
-It then computes the foreground centroid:
-
-```text
-center_x = sum(weights * x) / sum(weights)
-center_y = sum(weights * y) / sum(weights)
-```
-
-Then it computes covariance:
-
-```text
-cov_xx = sum(weights * (x - center_x)^2) / sum(weights)
-cov_yy = sum(weights * (y - center_y)^2) / sum(weights)
-cov_xy = sum(weights * (x - center_x) * (y - center_y)) / sum(weights)
-```
-
-The eigenvectors of this covariance matrix determine ellipse orientation. The eigenvalues determine semi-axis lengths. For a filled ellipse:
-
-```text
-semi_axis ~= 2 * sqrt(eigenvalue)
-```
-
-`ELLIPSE_AXIS_SCALE` is a visual calibration factor:
-
-```python
-ELLIPSE_AXIS_SCALE = 1.0
-```
-
-Use values above `1.0` if the displayed ellipse looks too small and below `1.0` if it looks too large.
-
-### Optional Kalman Filter
-
-Inference includes an optional Kalman filter:
-
-```python
-USE_KALMAN_FILTER = True
-KALMAN_PROCESS_NOISE = 2e-2
-KALMAN_MEASUREMENT_NOISE = 4.0
-```
-
-It smooths:
-
-```text
-cx, cy, a, b
-```
-
-after the ellipse is reprojected into the displayed frame. It intentionally leaves `angle` unfiltered to avoid wraparound artifacts near `0/180` degrees.
-
-To make the filter weaker and more responsive:
-
-```python
-KALMAN_PROCESS_NOISE = 5e-2
-KALMAN_MEASUREMENT_NOISE = 1.0
-```
-
-General tuning:
-
-| Change | Effect |
-| --- | --- |
-| Lower `KALMAN_MEASUREMENT_NOISE` | Trust current detection more, weaker smoothing. |
-| Higher `KALMAN_MEASUREMENT_NOISE` | Trust filter prediction more, stronger smoothing but more lag. |
-| Higher `KALMAN_PROCESS_NOISE` | Allow faster movement, weaker smoothing. |
-| Lower `KALMAN_PROCESS_NOISE` | Enforce smoother motion, stronger smoothing but more lag. |
+Moment-based ellipse recovery uses the whole predicted probability field, so it is usually more stable than relying on one hard contour boundary. The Kalman filter is kept as post-processing: the model handles image evidence, while the filter adds a simple motion prior that pupil geometry should usually move with roughly continuous velocity.
 
 ### Output Videos
 
@@ -775,8 +761,8 @@ The OpenCV-written MP4 may use `mp4v`. The notebook re-encodes to H.264 with `ff
 The classical path lives in:
 
 ```text
-pupil-detection/test_cv_inference.ipynb
 pupil-detection/tracking_methods.py
+pupil-detection/02_generate_pupil_landmarks.ipynb
 ```
 
 It uses thresholding, contour scoring, smoothing, and ellipse fitting. It is useful for:
@@ -785,26 +771,6 @@ It uses thresholding, contour scoring, smoothing, and ellipse fitting. It is use
 - bootstrapping labels,
 - comparing neural inference to a non-neural baseline,
 - debugging failure cases where the neural model and coarse locator disagree.
-
-## Practical Workflow
-
-Typical end-to-end workflow:
-
-1. Place raw local videos in `pupil-detection/videos/`.
-2. Run `01_split_pupil_videos.py`.
-3. Run `02_generate_pupil_landmarks.ipynb`.
-4. Optionally run Dikablis/OpenEDS generation notebooks.
-5. Run `03_train.ipynb`.
-6. Confirm `best_segmentation_model.keras` is written.
-7. Run `test_inference.ipynb`.
-8. Tune inference knobs:
-   - `EYE_REGION`
-   - `COARSE_CROP_SCALE`
-   - `MASK_THRESHOLD`
-   - `ELLIPSE_AXIS_SCALE`
-   - `USE_KALMAN_FILTER`
-   - `KALMAN_PROCESS_NOISE`
-   - `KALMAN_MEASUREMENT_NOISE`
 
 ## Troubleshooting
 
@@ -902,32 +868,39 @@ ELLIPSE_AXIS_SCALE
 
 This affects only the displayed ellipse derived from mask moments. It does not change model predictions.
 
-## Appendix: Computer-Vision Labeling Process
+## Design Notes
+
+- Training coordinates are normalized in padded-square crop space.
+- Inference crops are also padded to square before resizing to `96 x 96`.
+- The model predicts masks; displayed ellipses are post-processing results.
+- The saved backbone is the normal inference artifact.
+- The full model is a training artifact.
+- Local generated data is pre-augmented. Independent per-frame geometric augmentation should not be used for temporal training unless the same transform is applied to every frame in a window.
+- Dikablis and OpenEDS temporal training depend on reliable `source` and `source_frame` metadata.
+- The main assumptions are that the coarse crop contains the pupil, consecutive frames are temporally related, and pupil motion is usually smooth over short windows.
+- The model can fail when the coarse locator jumps, the pupil leaves the crop, the eye is heavily occluded, or the prior mask is carried across an artificial sequence boundary.
+
+## Appendix
+
+### CV Based Labeling
 
 This appendix documents the classical computer-vision process used to generate pupil labels before neural training. The goal of this stage is to turn raw eye frames into crop images, pupil masks, and ellipse labels that can supervise the segmentation model.
 
 The CV labeler is intentionally heuristic. It is useful because it can bootstrap a large labeled dataset from videos without hand-labeling every frame. The generated labels should still be spot-checked, especially on frames with glints, eyelid occlusion, motion blur, extreme gaze angles, or poor coarse localization.
 
-### CV Labeling Dependencies
+#### CV Labeling Dependencies
 
-The historical CV labeling process uses:
+The current CV labeling and coarse-location path uses:
 
 ```text
 opencv
 tensorflow
-onnxruntime
-haarcascade_eye.xml
-```
-
-The current repo also includes a TFLite iris landmark model at:
-
-```text
 pupil-detection/artifacts/iris_landmark.tflite
 ```
 
-which is used by the active coarse locator in `tracking_methods.py`.
+`tracking_methods.py` can load the iris model through TensorFlow Lite. Older versions of the labeler used Haar cascades, but the current repository does not include `haarcascade_eye.xml`.
 
-### 1. Coarse Localization
+#### 1. Coarse Localization
 
 The first step crops the raw frame to a likely eye region. In the original CV labeler this used OpenCV pretrained Haar Cascade classifiers. In the current inference path, the same role is played by the TFLite iris coarse locator.
 
@@ -935,7 +908,7 @@ Coarse localization reduces the search space. Instead of thresholding the full f
 
 ![Eye ROI](pupil-detection/doc_imgs/1.png)
 
-### 2. Preprocessing
+#### 2. Preprocessing
 
 After coarse localization, the labeler prepares the eye crop for threshold-based segmentation.
 
@@ -950,46 +923,43 @@ The preprocessing steps are:
 
 Bright glints are problematic because they can split the dark pupil region into multiple contours. Suppressing very bright pixels before thresholding makes the later contour extraction more stable.
 
-### 3. Pupil Color Estimation
+#### 3. Pupil Color Estimation
 
 The pupil is assumed to be one of the darkest regions in the eye crop. The labeler estimates a dark baseline intensity by dividing the crop into a grid and finding the darkest grid cell.
 
-Let the grayscale image be `I(x, y)`. Divide the image into `N x N` grid cells. Let `G_i,j` be the set of pixels in the grid cell at row `i`, column `j`.
+Let the grayscale image be $I(x, y)$. Divide the image into $N \times N$ grid cells. Let $G_{i,j}$ be the set of pixels in the grid cell at row $i$, column $j$.
 
 The mean intensity of a cell is:
 
-```text
-mu_i,j =
-  (1 / |G_i,j|) * sum(I(x, y) for (x, y) in G_i,j)
-```
+$$
+\mu_{i,j} =
+\frac{1}{|G_{i,j}|}
+\sum_{(x,y) \in G_{i,j}} I(x,y)
+$$
 
 The darkest cell is:
 
-```text
-(i*, j*) = argmin_i,j mu_i,j
-```
+$$
+(i^*, j^*) = \operatorname*{arg\,min}_{i,j} \mu_{i,j}
+$$
 
-The value:
-
-```text
-mu_i*,j*
-```
-
-becomes the dark baseline used by later thresholding steps.
+The value $\mu_{i^*,j^*}$ becomes the dark baseline used by later thresholding steps.
 
 ![Dark-region search](pupil-detection/doc_imgs/3.png)
 
-### 4. Multi-Threshold Segmentation
+#### 4. Multi-Threshold Segmentation
 
 A single threshold is brittle because pupil contrast changes across subjects, videos, lighting, and gaze direction. The labeler therefore applies multiple thresholds offset from the dark baseline.
 
-For a grayscale pixel `I(x, y)` and threshold `T`, the binary image is:
+For a grayscale pixel $I(x, y)$ and threshold $T$, the binary image is:
 
-```text
-B(x, y) =
-  255  if I(x, y) < T
-  0    otherwise
-```
+$$
+B(x,y) =
+\begin{cases}
+255, & I(x,y) < T \\
+0, & \text{otherwise}
+\end{cases}
+$$
 
 The threshold `T` is swept over several values, for example:
 
@@ -1006,7 +976,7 @@ Example thresholded crop:
 
 ![Thresholded crop](pupil-detection/doc_imgs/output.png)
 
-### 5. Contour Extraction
+#### 5. Contour Extraction
 
 Contours are extracted from each thresholded binary image. The labeler discards contours that are unlikely to be the pupil.
 
@@ -1022,7 +992,7 @@ The remaining contour points form a point cloud that approximates the visible pu
 
 ![Contours](pupil-detection/doc_imgs/output2.png)
 
-### 6. Ellipse Regression
+#### 6. Ellipse Regression
 
 The labeler fits an ellipse to the selected contour points. This converts a thresholded pupil blob into a compact geometric label:
 
@@ -1036,59 +1006,59 @@ Upper eyelid occlusion often hides the top of the pupil. To reduce bias from mis
 
 Let the original contour points be:
 
-```text
-P = { (x_i, y_i) | i = 1 ... N }
-```
+$$
+P = \{(x_i, y_i) \mid i = 1,\ldots,N\}
+$$
 
 Compute the average vertical position:
 
-```text
-y_bar = (1 / N) * sum(y_i)
-```
+$$
+\bar{y} = \frac{1}{N}\sum_{i=1}^{N} y_i
+$$
 
 Select the lower-half points:
 
-```text
-P_bottom = { (x_i, y_i) in P | y_i > y_bar }
-```
+$$
+P_\text{bottom} = \{(x_i, y_i) \in P \mid y_i > \bar{y}\}
+$$
 
-Reflect each lower-half point across `y = y_bar`:
+Reflect each lower-half point across $y = \bar{y}$:
 
-```text
-(x_i, y_i) -> (x_i, 2 * y_bar - y_i)
-```
+$$
+(x_i, y_i) \mapsto (x_i, 2\bar{y} - y_i)
+$$
 
 Then fit using:
 
-```text
-P' = P union reflected(P_bottom)
-```
+$$
+P' = P \cup \operatorname{reflect}(P_\text{bottom})
+$$
 
 This gives the ellipse fitter more symmetric evidence when the lower pupil boundary is visible but the upper boundary is partially covered.
 
 The general conic equation for an ellipse is:
 
-```text
-A*x^2 + B*x*y + C*y^2 + D*x + E*y + F = 0
-```
+$$
+Ax^2 + Bxy + Cy^2 + Dx + Ey + F = 0
+$$
 
 The fitted parameters minimize:
 
-```text
-sum((A*x_i^2 + B*x_i*y_i + C*y_i^2 + D*x_i + E*y_i + F)^2)
-```
+$$
+\sum_i \left(Ax_i^2 + Bx_i y_i + Cy_i^2 + Dx_i + Ey_i + F\right)^2
+$$
 
 subject to the ellipse constraint:
 
-```text
-B^2 - 4*A*C < 0
-```
+$$
+B^2 - 4AC < 0
+$$
 
 In practice, the implementation uses OpenCV ellipse fitting once a suitable contour point set is selected.
 
 ![Ellipse fit](pupil-detection/doc_imgs/ellipse_fit.png)
 
-### 7. Ellipse Selection
+#### 7. Ellipse Selection
 
 Because the multi-threshold stage produces many candidate masks and contours, the labeler needs to select the best ellipse.
 
@@ -1096,29 +1066,29 @@ Each candidate is scored by comparing the ellipse to the thresholded pupil image
 
 The first score component measures how much of the ellipse interior is white foreground:
 
-```text
-inside_ratio =
-  white_pixels_inside_ellipse / total_pixels_inside_ellipse
-```
+$$
+r_\text{inside}
+= \frac{\text{white pixels inside ellipse}}{\text{total pixels inside ellipse}}
+$$
 
 The second score component measures how much of the region outside the ellipse remains black background:
 
-```text
-outside_ratio =
-  black_pixels_outside_ellipse / total_pixels_outside_ellipse
-```
+$$
+r_\text{outside}
+= \frac{\text{black pixels outside ellipse}}{\text{total pixels outside ellipse}}
+$$
 
 The final heuristic score is:
 
-```text
-score = inside_ratio + 0.25 * outside_ratio
-```
+$$
+\text{score} = r_\text{inside} + 0.25\,r_\text{outside}
+$$
 
 The best-scoring ellipse is selected as the label for that crop, subject to additional sanity checks for size, aspect ratio, center movement, and boundary contact.
 
 ![Ellipse selection](pupil-detection/doc_imgs/output3.png)
 
-### 8. Temporal Smoothing
+#### 8. Temporal Smoothing
 
 Raw frame-by-frame CV detections can jitter. The labeling pipeline applies temporal smoothing so labels are more consistent across adjacent frames.
 
@@ -1137,81 +1107,171 @@ When a candidate is rejected, the previous accepted ellipse can be reused.
 
 Second, an exponential moving average smooths accepted ellipse parameters over time.
 
-Let:
-
-```text
-E_t      = raw ellipse parameters at frame t
-EMA_t    = smoothed ellipse parameters at frame t
-alpha    = smoothing factor between 0 and 1
-```
+Let $E_t$ be the raw ellipse parameters at frame $t$, $\operatorname{EMA}_t$ be the smoothed parameters, and $\alpha \in [0,1]$ be the smoothing factor.
 
 The update rule is:
 
-```text
-EMA_t = alpha * E_t + (1 - alpha) * EMA_(t-1)
-```
+$$
+\operatorname{EMA}_t = \alpha E_t + (1-\alpha)\operatorname{EMA}_{t-1}
+$$
 
 Expanded over time:
 
-```text
-EMA_t =
-  alpha * E_t
-  + alpha * (1 - alpha) * E_(t-1)
-  + alpha * (1 - alpha)^2 * E_(t-2)
-  + ...
-```
+$$
+\operatorname{EMA}_t =
+\alpha E_t
++ \alpha(1-\alpha)E_{t-1}
++ \alpha(1-\alpha)^2E_{t-2}
++ \cdots
+$$
 
 This reduces frame-to-frame jitter while preserving gradual pupil motion.
 
-### 9. Generated Training Artifacts
+### Mask Moment Ellipse Calculation
 
-The CV labeling path ultimately produces image and label artifacts used by training.
+During neural inference, the model predicts a soft mask rather than direct ellipse parameters. The displayed ellipse is recovered from the predicted mask using image moments.
 
-Typical outputs include:
+First, the mask is thresholded:
 
-```text
-pupil-detection/images/
-pupil-detection/landmarks.json
-pupil-detection/artifacts/pupil_landmarks.json
+$$
+\text{foreground pixels} = \{(x,y) \mid \widehat{M}(x,y) \ge \tau\}
+$$
+
+If no pixels pass the threshold, the code falls back to the soft mask probabilities as weights. Let each foreground or weighted pixel have coordinates $(x_i, y_i)$ and weight $w_i$.
+
+The weighted centroid is:
+
+$$
+\begin{aligned}
+W &= \sum_i w_i \\
+c_x &= \frac{\sum_i w_i x_i}{W} \\
+c_y &= \frac{\sum_i w_i y_i}{W}
+\end{aligned}
+$$
+
+The second central moments form a covariance matrix:
+
+$$
+\begin{aligned}
+\sigma_{xx} &= \frac{\sum_i w_i(x_i-c_x)^2}{W} \\
+\sigma_{yy} &= \frac{\sum_i w_i(y_i-c_y)^2}{W} \\
+\sigma_{xy} &= \frac{\sum_i w_i(x_i-c_x)(y_i-c_y)}{W}
+\end{aligned}
+$$
+
+$$
+\Sigma =
+\begin{bmatrix}
+\sigma_{xx} & \sigma_{xy} \\
+\sigma_{xy} & \sigma_{yy}
+\end{bmatrix}
+$$
+
+The covariance eigenvectors give the ellipse orientation. The eigenvalues give the spread along each axis:
+
+$$
+\lambda_\text{major} = \max(\operatorname{eig}(\Sigma)),
+\qquad
+\lambda_\text{minor} = \min(\operatorname{eig}(\Sigma))
+$$
+
+For a filled ellipse, the covariance along an axis is approximately one quarter of the squared semi-axis length:
+
+$$
+\lambda \approx \frac{\text{semi-axis}^2}{4}
+$$
+
+So the semi-axis lengths are estimated as:
+
+$$
+a \approx 2\sqrt{\lambda_\text{major}},
+\qquad
+b \approx 2\sqrt{\lambda_\text{minor}}
+$$
+
+The final displayed ellipse is:
+
+$$
+\begin{aligned}
+\text{center} &= (c_x, c_y) \\
+a &= s_\text{ellipse} \cdot 2\sqrt{\lambda_\text{major}} \\
+b &= s_\text{ellipse} \cdot 2\sqrt{\lambda_\text{minor}} \\
+\theta &= \operatorname{angle}(\text{major-axis eigenvector})
+\end{aligned}
+$$
+
+Intuition: the centroid gives the pupil center, and the covariance describes how the mask mass spreads around that center. A long horizontal pupil mask has larger horizontal variance, so its major eigenvector points horizontally and its major eigenvalue is larger.
+
+`ELLIPSE_AXIS_SCALE` is a visual calibration factor. Use values above `1.0` if the displayed ellipse looks too small and below `1.0` if it looks too large.
+
+### Kalman Filter Smoothing
+
+Inference can optionally smooth the displayed ellipse with a Kalman filter:
+
+```python
+USE_KALMAN_FILTER = True
+KALMAN_PROCESS_NOISE = 2e-1
+KALMAN_MEASUREMENT_NOISE = 0.5
 ```
 
-Older CNN experiments also generated binary masks in directories such as:
+The filter smooths:
 
 ```text
-best_masks/
+cx, cy, a, b
 ```
 
-The current temporal U-Net training path primarily uses crop images plus ellipse JSON labels. It can rasterize masks and derive cardinal targets from those ellipse labels during training.
+after the ellipse is reprojected into the displayed frame. It intentionally leaves `angle` unfiltered to avoid wraparound artifacts near `0/180` degrees.
 
-### 10. CV Label Quality Notes
+The state stores position, size, and their velocities:
 
-The CV algorithm is strongest when:
+$$
+x_t =
+\begin{bmatrix}
+c_{x,t} & c_{y,t} & a_t & b_t & v_{x,t} & v_{y,t} & v_{a,t} & v_{b,t}
+\end{bmatrix}^\top
+$$
 
-- coarse eye localization is correct,
-- the pupil is the darkest compact structure in the crop,
-- glints are small or removable,
-- the lower pupil boundary is visible,
-- eyelid occlusion is moderate,
-- the eye crop does not include large dark distractors.
+The measurement from the current frame is:
 
-It is weakest when:
+$$
+z_t =
+\begin{bmatrix}
+\tilde{c}_{x,t} & \tilde{c}_{y,t} & \tilde{a}_t & \tilde{b}_t
+\end{bmatrix}^\top
+$$
 
-- the crop misses the pupil,
-- the pupil touches the crop edge,
-- the eyelid covers most of the pupil,
-- reflections split the pupil into fragments,
-- eyelashes or makeup create darker contours than the pupil,
-- the eye is strongly out of focus,
-- the frame has large illumination changes.
+The prediction step assumes roughly constant velocity:
 
-For that reason, generated labels should be inspected visually before training. The neural model can generalize beyond the CV labeler, but only if the training labels are mostly coherent.
+$$
+\begin{aligned}
+x_{t|t-1} &= F x_{t-1|t-1} \\
+P_{t|t-1} &= F P_{t-1|t-1} F^\top + Q
+\end{aligned}
+$$
 
-## Design Notes
+where `F` advances center and axis values using their velocities, `P` is the uncertainty in the state, and `Q` is process noise. Higher process noise says the pupil can move or resize more unpredictably.
 
-- Training coordinates are normalized in padded-square crop space.
-- Inference crops are also padded to square before resizing to `96 x 96`.
-- The model predicts masks; displayed ellipses are post-processing results.
-- The saved backbone is the normal inference artifact.
-- The full model is a training artifact.
-- Local generated data is pre-augmented. Independent per-frame geometric augmentation should not be used for temporal training unless the same transform is applied to every frame in a window.
-- Dikablis and OpenEDS temporal training depend on reliable `source` and `source_frame` metadata.
+The update step compares the prediction to the current measurement:
+
+$$
+\begin{aligned}
+y_t &= z_t - Hx_{t|t-1} \\
+S_t &= HP_{t|t-1}H^\top + R \\
+K_t &= P_{t|t-1}H^\top S_t^{-1} \\
+x_{t|t} &= x_{t|t-1} + K_t y_t \\
+P_{t|t} &= (I - K_tH)P_{t|t-1}
+\end{aligned}
+$$
+
+where `y` is the measurement residual, `R` is measurement noise, and `K` is the Kalman gain.
+
+Intuition: each frame has two opinions about the ellipse. The prediction says where the pupil should be based on recent motion. The measurement says what the current mask detected. The Kalman gain decides how much to trust each one. Noisy measurements get softened; consistent motion passes through.
+
+General tuning:
+
+| Change | Effect |
+| --- | --- |
+| Lower `KALMAN_MEASUREMENT_NOISE` | Trust current detection more, weaker smoothing. |
+| Higher `KALMAN_MEASUREMENT_NOISE` | Trust filter prediction more, stronger smoothing but more lag. |
+| Higher `KALMAN_PROCESS_NOISE` | Allow faster movement, weaker smoothing. |
+| Lower `KALMAN_PROCESS_NOISE` | Enforce smoother motion, stronger smoothing but more lag. |
