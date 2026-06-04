@@ -19,9 +19,7 @@ The main workflow lives in `pupil-detection/` and is notebook-driven:
 - `test_inference.ipynb`: Runs trained neural model inference on video and visualizes masks, fitted ellipses, and diagnostic points.
 - `test_cv_inference.ipynb`: Runs the classical OpenCV tracking baseline.
 - `explore_openeds_pupil_segmentation.ipynb`: Inspects OpenEDS labels and can produce a fallback manifest for OpenEDS training data.
-- `keypoint_ellipse.py`: TensorFlow/Keras model code, mask-to-cardinal extraction, temporal training wrapper, and checkpoint callback.
-- `ellipse_utils.py`: Ellipse coordinate conversions and geometry helpers.
-- `ellipse_tf.py`: TensorFlow losses, metrics, and training callbacks.
+- `ellipse_helpers.py`: Ellipse coordinate conversions, geometry/drawing helpers, TensorFlow/Keras model code, losses, metrics, callbacks, and temporal training wrapper.
 - `tracking_methods.py`: Classical pupil tracking and coarse iris localization utilities.
 
 ## Data Layout
@@ -145,7 +143,7 @@ If these generated JSON artifacts are missing, `03_train.ipynb` can fall back to
 
 ## Modeling
 
-The active model is a compact temporal U-Net created by `ke.build_segmentation_unet(..., temporal=True)`.
+The active model is a compact temporal U-Net created by `eh.build_segmentation_unet(..., temporal=True)`.
 
 Current `03_train.ipynb` model settings:
 

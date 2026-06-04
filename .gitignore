@@ -26,4 +26,10 @@ model_quantized2.onnx
 .vscode/
 .cursor/
 .venv/
-!artifacts/segmentation_ellipse/best_segmentation_model.keras
+!pupil-detection/artifacts/
+pupil-detection/artifacts/*
+!pupil-detection/artifacts/*.tflite
+!pupil-detection/artifacts/segmentation_ellipse/
+pupil-detection/artifacts/segmentation_ellipse/*
+!pupil-detection/artifacts/segmentation_ellipse/best_segmentation_model.keras
+*.txt

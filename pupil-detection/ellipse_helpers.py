@@ -1,12 +1,200 @@
-"""Temporal pupil segmentation model and training utilities."""
+"""Shared pupil ellipse geometry, drawing, and TensorFlow training helpers."""
 
 from __future__ import annotations
 
+from typing import Optional
+
+import cv2
 import numpy as np
+
+ELLIPSE_KEYS = ("cx", "cy", "a", "b", "angle_deg")
+
+
+def round2(value: float) -> float:
+    return round(float(value), 2)
+
+
+def normalize_ellipse_axes(ellipse_px: np.ndarray) -> np.ndarray:
+    """Return [cx, cy, major_radius, minor_radius, major_axis_angle_deg]."""
+    cx, cy, a, b, angle_deg = np.asarray(ellipse_px, dtype=np.float32).reshape(-1)
+    if b > a:
+        a, b = b, a
+        angle_deg += 90.0
+    angle_deg = float(angle_deg) % 180.0
+    return np.asarray([cx, cy, a, b, angle_deg], dtype=np.float32)
+
+
+def ellipse_dict_from_vector(ellipse_px: np.ndarray) -> dict:
+    ellipse_px = normalize_ellipse_axes(ellipse_px)
+    return {key: round2(value) for key, value in zip(ELLIPSE_KEYS, ellipse_px)}
+
+
+def fit_ellipse_from_mask(mask: np.ndarray) -> Optional[dict]:
+    """Fit an OpenCV ellipse to the largest contour in a binary mask."""
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    if not contours:
+        return None
+    pts = max(contours, key=cv2.contourArea)
+    if len(pts) < 5:
+        return None
+
+    (cx, cy), (full_w, full_h), angle_deg = cv2.fitEllipse(pts)
+    return ellipse_dict_from_vector(
+        np.asarray([cx, cy, full_w / 2.0, full_h / 2.0, angle_deg], dtype=np.float32)
+    )
+
+
+def normalize_ellipse(
+    ellipse_px: np.ndarray,
+    image_size: int,
+) -> np.ndarray:
+    """Map pixel ellipse params to normalized training targets in [0, 1]."""
+    scale = max(image_size - 1, 1)
+    cx, cy, a, b, angle_deg = ellipse_px.astype(np.float32)
+    return np.asarray(
+        [
+            np.clip(cx / scale, 0.0, 1.0),
+            np.clip(cy / scale, 0.0, 1.0),
+            np.clip(a / scale, 0.0, 1.0),
+            np.clip(b / scale, 0.0, 1.0),
+            np.clip(angle_deg / 180.0, 0.0, 1.0),
+        ],
+        dtype=np.float32,
+    )
+
+
+def ellipse_px_to_padded_norm(
+    cx: float,
+    cy: float,
+    a: float,
+    b: float,
+    angle_deg: float,
+    src_w: int,
+    src_h: int,
+) -> np.ndarray:
+    """Convert eye-crop pixel ellipse to normalized padded-square training targets."""
+    cx, cy, a, b, angle_deg = normalize_ellipse_axes(
+        np.asarray([cx, cy, a, b, angle_deg], dtype=np.float32)
+    )
+    size = max(src_w, src_h)
+    pad_x = (size - src_w) // 2
+    pad_y = (size - src_h) // 2
+    scale = max(size - 1, 1)
+    a_norm, b_norm = a / scale, b / scale
+    if b_norm > a_norm:
+        a_norm, b_norm = b_norm, a_norm
+        angle_deg = (float(angle_deg) + 90.0) % 180.0
+    return np.asarray(
+        [
+            np.clip((cx + pad_x) / scale, 0.0, 1.0),
+            np.clip((cy + pad_y) / scale, 0.0, 1.0),
+            np.clip(a_norm, 0.0, 1.0),
+            np.clip(b_norm, 0.0, 1.0),
+            np.clip(angle_deg / 180.0, 0.0, 1.0),
+        ],
+        dtype=np.float32,
+    )
+
+
+def padded_norm_to_ellipse_px(
+    ellipse_norm: np.ndarray,
+    src_w: int,
+    src_h: int,
+) -> np.ndarray:
+    """Inverse of ``ellipse_px_to_padded_norm`` (eye-crop pixel coords)."""
+    cx_n, cy_n, a_n, b_n, ang_n = np.asarray(ellipse_norm, dtype=np.float32).reshape(-1)
+    size = max(src_w, src_h)
+    pad_x = (size - src_w) // 2
+    pad_y = (size - src_h) // 2
+    scale = max(size - 1, 1)
+    cx = float(cx_n) * scale - pad_x
+    cy = float(cy_n) * scale - pad_y
+    a = float(a_n) * scale
+    b = float(b_n) * scale
+    angle_deg = float(ang_n) * 180.0
+    return normalize_ellipse_axes(np.asarray([cx, cy, a, b, angle_deg], dtype=np.float32))
+
+
+def ellipse_norm_to_cardinals(ellipse_norm: np.ndarray) -> np.ndarray:
+    """[cx, cy, a, b, angle_norm] -> (5, 2) cardinal keypoints (x, y).
+
+    Returns [center, top, bottom, left, right] in normalized image coordinates.
+    The boundary points are the ellipse extrema against its axis-aligned bounding box.
+    """
+    cx, cy, a, b, ang_norm = np.asarray(ellipse_norm, dtype=np.float32).reshape(-1)[:5]
+    theta = float(ang_norm) * np.pi
+    cos_t, sin_t = np.cos(theta), np.sin(theta)
+
+    tx = np.arctan2(-b * sin_t, a * cos_t)
+    rx = a * np.cos(tx) * cos_t - b * np.sin(tx) * sin_t
+    ry = a * np.cos(tx) * sin_t + b * np.sin(tx) * cos_t
+    rx2 = a * np.cos(tx + np.pi) * cos_t - b * np.sin(tx + np.pi) * sin_t
+    ry2 = a * np.cos(tx + np.pi) * sin_t + b * np.sin(tx + np.pi) * cos_t
+    if rx >= rx2:
+        right_x, right_y = cx + rx, cy + ry
+        left_x, left_y = cx + rx2, cy + ry2
+    else:
+        right_x, right_y = cx + rx2, cy + ry2
+        left_x, left_y = cx + rx, cy + ry
+
+    ty = np.arctan2(b * cos_t, a * sin_t)
+    bx = a * np.cos(ty) * cos_t - b * np.sin(ty) * sin_t
+    by = a * np.cos(ty) * sin_t + b * np.sin(ty) * cos_t
+    bx2 = a * np.cos(ty + np.pi) * cos_t - b * np.sin(ty + np.pi) * sin_t
+    by2 = a * np.cos(ty + np.pi) * sin_t + b * np.sin(ty + np.pi) * cos_t
+    if by <= by2:
+        top_x, top_y = cx + bx, cy + by
+        bot_x, bot_y = cx + bx2, cy + by2
+    else:
+        top_x, top_y = cx + bx2, cy + by2
+        bot_x, bot_y = cx + bx, cy + by
+
+    return np.asarray(
+        [
+            [cx, cy],
+            [top_x, top_y],
+            [bot_x, bot_y],
+            [left_x, left_y],
+            [right_x, right_y],
+        ],
+        dtype=np.float32,
+    )
+
+
+def draw_ellipse_bgr(
+    frame_bgr: np.ndarray,
+    ellipse_px: np.ndarray,
+    *,
+    color=(0, 220, 0),
+    thickness: int = 2,
+    draw_center: bool = True,
+) -> np.ndarray:
+    """Draw ellipse on BGR image using semi-axis lengths."""
+    cx, cy, a, b, angle = np.asarray(ellipse_px, dtype=np.float32).reshape(-1)
+    center = (int(round(float(cx))), int(round(float(cy))))
+    axes = (max(1, int(round(float(a)))), max(1, int(round(float(b)))))
+    cv2.ellipse(
+        frame_bgr,
+        center,
+        axes,
+        float(angle),
+        0,
+        360,
+        color,
+        thickness,
+        cv2.LINE_AA,
+    )
+    if draw_center:
+        cv2.circle(frame_bgr, center, max(1, thickness + 1), color, -1, cv2.LINE_AA)
+    return frame_bgr
+
+
+# ---------------------------------------------------------------------------
+# TensorFlow/Keras model and training helpers
+# ---------------------------------------------------------------------------
+
 import tensorflow as tf
 import warnings
-
-from ellipse_tf import CosineAnnealingCallback
 
 _keras_saving = getattr(tf.keras, "saving", tf.keras.utils)
 
@@ -46,66 +234,45 @@ class KeypointCheckpointCallback(tf.keras.callbacks.Callback):
             print(f" — saved backbone ({self.monitor}={current:.4f})")
 
 
+class CosineAnnealingCallback(tf.keras.callbacks.Callback):
+    """Cosine annealing LR schedule with optional warmup and hold."""
+
+    def __init__(
+        self,
+        max_lr: float,
+        total_epochs: int,
+        warmup_epochs: int = 3,
+        decay_start_epoch: int | None = None,
+        min_lr: float = 1e-6,
+    ):
+        super().__init__()
+        self.max_lr = float(max_lr)
+        self.total_epochs = int(total_epochs)
+        self.warmup_epochs = int(warmup_epochs)
+        self.decay_start_epoch = (
+            self.warmup_epochs if decay_start_epoch is None else max(0, int(decay_start_epoch) - 1)
+        )
+        self.min_lr = float(min_lr)
+
+    def on_epoch_begin(self, epoch, logs=None):
+        if epoch < self.warmup_epochs:
+            lr = self.max_lr * (epoch + 1) / self.warmup_epochs
+        elif epoch < self.decay_start_epoch:
+            lr = self.max_lr
+        else:
+            progress = (epoch - self.decay_start_epoch) / max(
+                self.total_epochs - self.decay_start_epoch - 1,
+                1,
+            )
+            lr = self.min_lr + 0.5 * (self.max_lr - self.min_lr) * (
+                1 + np.cos(np.pi * progress)
+            )
+        self.model.optimizer.learning_rate.assign(lr)
+
+
 # ===========================================================================
 # Segmentation-to-Keypoints Ellipse Model (v6)
 # ===========================================================================
-
-
-def ellipse_norm_to_cardinals(ellipse_norm: np.ndarray) -> np.ndarray:
-    """[cx, cy, a, b, angle_norm] -> (5, 2) cardinal keypoints (x, y).
-
-    Returns the 5 extreme boundary points of the ellipse in image coords:
-      [center, top (min-y), bottom (max-y), left (min-x), right (max-x)]
-
-    These are the points where the ellipse touches its axis-aligned bounding box.
-    """
-    cx, cy, a, b, ang_norm = np.asarray(ellipse_norm, dtype=np.float32).reshape(-1)[:5]
-    theta = float(ang_norm) * np.pi
-    cos_t, sin_t = np.cos(theta), np.sin(theta)
-
-    # Parametric extremes: for an ellipse with semi-axes a,b rotated by theta,
-    # x(t) = cx + a*cos(t)*cos(theta) - b*sin(t)*sin(theta)
-    # y(t) = cy + a*cos(t)*sin(theta) + b*sin(t)*cos(theta)
-    # dx/dt=0 => tan(t) = -b*sin(theta) / (a*cos(theta))  [for x-extremes]
-    # dy/dt=0 => tan(t) = b*cos(theta) / (a*sin(theta))   [for y-extremes]
-
-    # Right/left: extremes in x
-    tx = np.arctan2(-b * sin_t, a * cos_t)
-    rx = a * np.cos(tx) * cos_t - b * np.sin(tx) * sin_t
-    ry = a * np.cos(tx) * sin_t + b * np.sin(tx) * cos_t
-    # right = max-x, left = min-x (the other solution is tx + pi)
-    rx2 = a * np.cos(tx + np.pi) * cos_t - b * np.sin(tx + np.pi) * sin_t
-    ry2 = a * np.cos(tx + np.pi) * sin_t + b * np.sin(tx + np.pi) * cos_t
-    if rx >= rx2:
-        right_x, right_y = cx + rx, cy + ry
-        left_x, left_y = cx + rx2, cy + ry2
-    else:
-        right_x, right_y = cx + rx2, cy + ry2
-        left_x, left_y = cx + rx, cy + ry
-
-    # Top/bottom: extremes in y
-    ty = np.arctan2(b * cos_t, a * sin_t)
-    bx = a * np.cos(ty) * cos_t - b * np.sin(ty) * sin_t
-    by = a * np.cos(ty) * sin_t + b * np.sin(ty) * cos_t
-    bx2 = a * np.cos(ty + np.pi) * cos_t - b * np.sin(ty + np.pi) * sin_t
-    by2 = a * np.cos(ty + np.pi) * sin_t + b * np.sin(ty + np.pi) * cos_t
-    if by <= by2:  # top = min-y (image coords: y increases downward)
-        top_x, top_y = cx + bx, cy + by
-        bot_x, bot_y = cx + bx2, cy + by2
-    else:
-        top_x, top_y = cx + bx2, cy + by2
-        bot_x, bot_y = cx + bx, cy + by
-
-    return np.asarray(
-        [
-            [cx, cy],
-            [top_x, top_y],
-            [bot_x, bot_y],
-            [left_x, left_y],
-            [right_x, right_y],
-        ],
-        dtype=np.float32,
-    )
 
 
 # ---------------------------------------------------------------------------
