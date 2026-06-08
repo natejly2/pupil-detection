@@ -48,7 +48,7 @@ Typical end-to-end workflow:
 4. Optionally run Dikablis/OpenEDS generation notebooks.
 5. Run `03_train_teacher.ipynb`.
 6. Confirm `artifacts/segmentation_ellipse/best_segmentation_model.keras` is written.
-7. Run `test_inference.ipynb`.
+7. Run `03.5_test_inference.ipynb`.
 8. Tune inference knobs:
    - `EYE_REGION`
    - `COARSE_CROP_SCALE`
@@ -65,15 +65,17 @@ Typical end-to-end workflow:
 | Path | Purpose |
 | --- | --- |
 | `requirements.txt` | Python dependencies for scripts and notebooks. |
-| `test_vids/` | Example/input videos used by `test_inference.ipynb`. |
+| `test_vids/` | Example/input videos that can be selected in `03.5_test_inference.ipynb`. |
 | `pupil-detection/01_split_pupil_videos.py` | Splits raw `.mp4` videos into sampled top/bottom eye frames. |
+| `pupil-detection/stack_video_halves.py` | Converts side-by-side eye videos into the stacked top/bottom layout expected by the splitter. |
 | `pupil-detection/02_generate_pupil_landmarks.ipynb` | Generates local pupil crops and ellipse labels from split video frames. |
 | `pupil-detection/02_generate_dikablis_landmarks.ipynb` | Converts Dikablis NPZ recordings into crops, ellipses, and cardinal point labels. |
 | `pupil-detection/02_generate_OEDS_landmarks.ipynb` | Converts OpenEDS images and segmentation masks into crops and pupil ellipse labels. |
 | `pupil-detection/03_train_teacher.ipynb` | Training notebook for the temporal pupil segmentation model. |
-| `pupil-detection/test_inference.ipynb` | Active neural inference notebook for videos. |
+| `pupil-detection/03.5_test_inference.ipynb` | Active neural inference notebook for videos. |
 | `pupil-detection/ellipse_helpers.py` | Ellipse geometry/drawing helpers, model architecture, losses, callbacks, temporal training wrapper, and custom Keras objects. |
 | `pupil-detection/tracking_methods.py` | Classical pupil tracking utilities and TFLite iris coarse locator. |
+| `pupil-detection/dev_notebooks/` | Diagnostic notebooks for CV inference and ellipse-boundary experiments. |
 | `pupil-detection/doc_imgs/` | Images used by the CV labeling appendix. |
 
 ### Data Layout
@@ -96,6 +98,7 @@ pupil_detection/
       pupil_images/               # generated local pupil crop images
       pupil_landmarks.json        # generated local pupil ellipse labels
       cv_pipeline_Debug/          # optional CV labeling debug videos
+      cv_inference/               # optional classical-CV inference output videos
       dikablis_images/            # generated Dikablis crop images
       dikablis_landmarks.json
       dikablis_pupil_landmarks.json       # optional explicit point labels
@@ -110,6 +113,7 @@ pupil_detection/
         test_inference_h264.mp4
         checkpoints/
           best_full_model.keras           # full training model checkpoint
+      segmentation_ellipse_retrained/     # optional alternate/retrained output tree
 ```
 
 If raw datasets or generated artifacts are stored elsewhere, update the path constants in the relevant notebook before running generation or training.
@@ -187,6 +191,14 @@ pupil-detection/artifacts/pupil_frames/
 The splitter is designed for videos that contain two eye streams stacked vertically. It splits each source frame into top and bottom halves. It also inserts blank reset frames between unrelated halves so temporal tracking and later temporal modeling do not accidentally connect two different eyes or recordings.
 
 Important settings live near the top of `01_split_pupil_videos.py`, including frame stride and duration limits.
+
+If a source stores the eye streams side by side, convert it first:
+
+```bash
+python pupil-detection/stack_video_halves.py input.mp4 output_stacked.mp4
+```
+
+The utility places the left half above the right half while preserving frame rate. Put the resulting video in `pupil-detection/dataset/pupils/` before running the splitter.
 
 ### 2. Generate Local Pupil Labels
 
@@ -358,7 +370,7 @@ The backbone is a small U-Net:
 14. Head convolution.
 15. `1 x 1` sigmoid mask output.
 
-The saved inference backbone currently has about 70k parameters. The exact count printed by `test_inference.ipynb` is:
+The saved inference backbone currently has about 70k parameters. The exact count printed by `03.5_test_inference.ipynb` is:
 
 ```text
 Loaded backbone model: best_segmentation_model.keras  (69,913 params)
@@ -706,7 +718,7 @@ Inference should normally use the backbone, not the full model. The full model i
 Open:
 
 ```text
-pupil-detection/test_inference.ipynb
+pupil-detection/03.5_test_inference.ipynb
 ```
 
 The notebook loads the best backbone by default:
@@ -785,7 +797,7 @@ COARSE_CROP_SCALE = 0.70  # much tighter
 
 ### Mask-To-Ellipse Inference
 
-The network predicts a mask, not an ellipse. `test_inference.ipynb` derives the displayed ellipse from image moments, then optionally smooths it with a Kalman filter. The exact formulas are in [Mask Moment Ellipse Calculation](#mask-moment-ellipse-calculation) and [Kalman Filter Smoothing](#kalman-filter-smoothing).
+The network predicts a mask, not an ellipse. `03.5_test_inference.ipynb` derives the displayed ellipse from image moments, then optionally smooths it with a Kalman filter. The exact formulas are in [Mask Moment Ellipse Calculation](#mask-moment-ellipse-calculation) and [Kalman Filter Smoothing](#kalman-filter-smoothing).
 
 Moment-based ellipse recovery uses the whole predicted probability field, so it is usually more stable than relying on one hard contour boundary. The Kalman filter is kept as post-processing: the model handles image evidence, while the filter adds a simple motion prior that pupil geometry should usually move with roughly continuous velocity.
 
