@@ -449,7 +449,7 @@ Conceptually, it computes weighted point locations. For each boundary direction:
 The layer gives high weight to pixels that are both likely foreground and extreme in the requested direction, then computes:
 
 $$
-\widehat{p} = \operatorname{weighted\_average}(\text{pixel coordinates}, \text{direction weights})
+\widehat{p} = \mathrm{weighted\_average}(\text{pixel coordinates}, \text{direction weights})
 $$
 
 This lets the segmentation network learn from point geometry while still outputting a mask.
@@ -469,7 +469,7 @@ The active model uses per-frame losses and temporal losses.
 Dice measures overlap between the predicted soft mask and target mask:
 
 $$
-\operatorname{dice}(\widehat{M}, M)
+\mathrm{dice}(\widehat{M}, M)
 = \frac{2\sum_i \widehat{M}_i M_i + \epsilon}
 {\sum_i \widehat{M}_i + \sum_i M_i + \epsilon}
 $$
@@ -477,7 +477,7 @@ $$
 Soft IoU is the differentiable version of intersection-over-union:
 
 $$
-\operatorname{softIoU}(\widehat{M}, M)
+\mathrm{softIoU}(\widehat{M}, M)
 = \frac{\sum_i \widehat{M}_i M_i + \epsilon}
 {\sum_i \widehat{M}_i + \sum_i M_i - \sum_i \widehat{M}_i M_i + \epsilon}
 $$
@@ -485,7 +485,7 @@ $$
 Huber loss is quadratic for small coordinate errors and linear for large errors:
 
 $$
-\operatorname{Huber}_\delta(e) =
+\mathrm{Huber}_\delta(e) =
 \begin{cases}
 \frac{1}{2}e^2, & |e| \le \delta \\
 \delta\left(|e| - \frac{1}{2}\delta\right), & |e| > \delta
@@ -496,9 +496,9 @@ In simplified notation:
 
 $$
 \begin{aligned}
-L_\text{dice} &= 1 - \operatorname{dice}(\widehat{M}, M) \\
-L_\text{iou} &= 1 - \operatorname{softIoU}(\widehat{M}, M) \\
-L_\text{coord} &= \operatorname{Huber}(C - \widehat{C}) \\
+L_\text{dice} &= 1 - \mathrm{dice}(\widehat{M}, M) \\
+L_\text{iou} &= 1 - \mathrm{softIoU}(\widehat{M}, M) \\
+L_\text{coord} &= \mathrm{Huber}(C - \widehat{C}) \\
 L_\text{frame} &=
   w_\text{dice} L_\text{dice}
   + w_\text{iou} L_\text{iou}
@@ -549,7 +549,7 @@ A_{t,k}^{C}
 &= C_{t,k} - 2C_{t-1,k} + C_{t-2,k} \\
 L_\text{cardinal-accel}
 &= \frac{1}{K}\sum_{k=1}^{K}
-\operatorname{Huber}_\delta\left(\widehat{A}_{t,k}^{C} - A_{t,k}^{C}\right)
+\mathrm{Huber}_\delta\left(\widehat{A}_{t,k}^{C} - A_{t,k}^{C}\right)
 \end{aligned}
 $$
 
@@ -570,7 +570,7 @@ $$
 A_{t}^{M}
 &= M_{t} - 2M_{t-1} + M_{t-2} \\
 L_\text{mask-accel}
-&= \operatorname{mean}\left(
+&= \mathrm{mean}\left(
 \left|\widehat{A}_{t}^{M} - A_{t}^{M}\right|
 \right)
 \end{aligned}
@@ -589,7 +589,7 @@ A reversal is penalized when predicted consecutive velocities have opposite sign
 
 $$
 L_\text{false-reversal}
-= \operatorname{mean}\left[
+= \mathrm{mean}\left[
 \mathbb{1}\left(\widehat{v}_{t}^{q}\widehat{v}_{t-1}^{q} < 0\right)
 \mathbb{1}\left(v_{t}^{q}v_{t-1}^{q} \ge 0\right)
 \min\left(|\widehat{v}_{t}^{q}|, |\widehat{v}_{t-1}^{q}|\right)
@@ -1006,7 +1006,7 @@ $$
 The darkest cell is:
 
 $$
-(i^*, j^*) = \operatorname*{arg\,min}_{i,j} \mu_{i,j}
+(i^*, j^*) = \mathop{\mathrm{arg\,min}}_{i,j} \mu_{i,j}
 $$
 
 The darkest-cell mean becomes the dark baseline used by later thresholding steps:
@@ -1105,7 +1105,7 @@ $$
 Then fit using:
 
 $$
-P' = P \cup \operatorname{reflect}(P_\text{bottom})
+P' = P \cup \mathrm{reflect}(P_\text{bottom})
 $$
 
 This gives the ellipse fitter more symmetric evidence when the lower pupil boundary is visible but the upper boundary is partially covered.
@@ -1242,9 +1242,9 @@ $$
 The covariance eigenvectors give the ellipse orientation. The eigenvalues give the spread along each axis:
 
 $$
-\lambda_\text{major} = \max(\operatorname{eig}(\Sigma)),
+\lambda_\text{major} = \max(\mathrm{eig}(\Sigma)),
 \qquad
-\lambda_\text{minor} = \min(\operatorname{eig}(\Sigma))
+\lambda_\text{minor} = \min(\mathrm{eig}(\Sigma))
 $$
 
 For a filled ellipse, the covariance along an axis is approximately one quarter of the squared semi-axis length:
@@ -1268,7 +1268,7 @@ $$
 \text{center} &= (c_x, c_y) \\
 a &= s_\text{ellipse} \cdot 2\sqrt{\lambda_\text{major}} \\
 b &= s_\text{ellipse} \cdot 2\sqrt{\lambda_\text{minor}} \\
-\theta &= \operatorname{angle}(\text{major-axis eigenvector})
+\theta &= \mathrm{angle}(\text{major-axis eigenvector})
 \end{aligned}
 $$
 
