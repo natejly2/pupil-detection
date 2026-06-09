@@ -495,15 +495,22 @@ $$
 In simplified notation:
 
 $$
-\begin{aligned}
-L_\text{dice} &= 1 - \mathrm{dice}(\widehat{M}, M) \\
-L_\text{iou} &= 1 - \mathrm{softIoU}(\widehat{M}, M) \\
-L_\text{coord} &= \mathrm{Huber}(C - \widehat{C}) \\
-L_\text{frame} &=
-  w_\text{dice} L_\text{dice}
-  + w_\text{iou} L_\text{iou}
-  + w_\text{coord} L_\text{coord}
-\end{aligned}
+L_\text{dice} = 1 - \mathrm{dice}(\widehat{M}, M)
+$$
+
+$$
+L_\text{iou} = 1 - \mathrm{softIoU}(\widehat{M}, M)
+$$
+
+$$
+L_\text{coord} = \mathrm{Huber}(C - \widehat{C})
+$$
+
+$$
+L_\text{frame}
+= w_\text{dice} L_\text{dice}
++ w_\text{iou} L_\text{iou}
++ w_\text{coord} L_\text{coord}
 $$
 
 Current default weights in `SegmentationEllipseModel`:

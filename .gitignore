@@ -2,6 +2,8 @@
 *.keras
 *.bak*
 !docImages/*.png
+!pupil-detection/doc_imgs/
+!pupil-detection/doc_imgs/*.png
 *.mp4
 .DS_Store
 *.pyc
